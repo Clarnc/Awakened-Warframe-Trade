@@ -60,7 +60,7 @@ export function Sidebar({
     <aside className="sidebar">
       <div className="brand">
         <span className="brand-title">AWAKENED WF TRADE</span>
-        <span className="brand-sub">v0.1.0</span>
+        <span className="brand-sub">v0.1.1</span>
       </div>
 
       <nav className="nav-list">

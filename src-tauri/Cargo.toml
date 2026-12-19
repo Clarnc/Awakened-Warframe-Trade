@@ -1,6 +1,6 @@
 [package]
 name = "awakened-warframe-trade"
-version = "0.1.0"
+version = "0.1.1"
 description = "Fast cross-platform Warframe trade helper, dashboard, and price-check overlay"
 authors = ["Awakened Warframe Trade Contributors"]
 edition = "2021"
