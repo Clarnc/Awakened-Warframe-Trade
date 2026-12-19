@@ -1,0 +1,21 @@
+# Dependencies
+node_modules/
+dist/
+
+# Rust / Tauri build artifacts
+src-tauri/target/
+src-tauri/Cargo.lock
+
+# Local databases, secrets, & logs
+*.db
+*.db-shm
+*.db-wal
+*.log
+.env
+.env.*
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
