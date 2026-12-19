@@ -1,0 +1,59 @@
+﻿/* Transparent Overlay Window */
+.overlay-shell {
+  background: var(--overlay-bg);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--overlay-border);
+  border-radius: 10px;
+  padding: 14px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Compact Overlay Auction Cards & Status Pills */
+.overlay-riven-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.overlay-riven-stat-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  padding: 3px 6px;
+  border-radius: 6px;
+  background: var(--stat-row-bg);
+  border: 1px solid var(--border);
+  font-size: 10.5px;
+  min-width: 0;
+}
+
+.overlay-riven-stat-row.pos {
+  border-color: rgba(52, 211, 153, 0.25);
+  color: #34d399;
+}
+
+.overlay-riven-stat-row.neg {
+  border-color: rgba(248, 113, 113, 0.28);
+  color: #f87171;
+}
+
+.overlay-grade-tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  min-width: 22px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  background: var(--grade-tile-bg);
+  cursor: help;
+  user-select: none;
+}

@@ -1,0 +1,84 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Awakened Warframe Trade",
+  "version": "0.1.0",
+  "identifier": "com.awakenedwarframetrade.app",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Awakened Warframe Trade",
+        "width": 1220,
+        "height": 780,
+        "minWidth": 960,
+        "minHeight": 640,
+        "resizable": true,
+        "center": true
+      },
+      {
+        "label": "overlay",
+        "title": "AWT Overlay",
+        "url": "index.html#overlay",
+        "width": 440,
+        "height": 540,
+        "transparent": true,
+        "decorations": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "visible": false,
+        "resizable": true,
+        "shadow": false,
+        "focus": false
+      },
+      {
+        "label": "debug_border",
+        "title": "AWT OCR Debug Border",
+        "url": "index.html#debug-border",
+        "width": 720,
+        "height": 680,
+        "transparent": true,
+        "decorations": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "visible": false,
+        "resizable": false,
+        "shadow": false,
+        "focus": false
+      },
+      {
+        "label": "relic_overlay",
+        "title": "AWT Relic Reward Prices",
+        "url": "index.html#relic-overlay",
+        "width": 860,
+        "height": 148,
+        "transparent": true,
+        "decorations": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "visible": false,
+        "resizable": false,
+        "shadow": false,
+        "focus": false
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/icon.png",
+      "icons/icon.ico"
+    ]
+  }
+}
