@@ -329,6 +329,7 @@ pub fn open_wfm_profile(username: String) -> Result<(), String> {
 pub fn spawn_wfm_dm_poller(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         let mut prev_unread: HashMap<String, u32> = HashMap::new();
+        let mut prev_last_updates: HashMap<String, Option<String>> = HashMap::new();
         let mut prev_total: Option<u32> = None;
         let mut initialized = false;
 
@@ -349,6 +350,7 @@ pub fn spawn_wfm_dm_poller(app: AppHandle) {
                     if prev_total.unwrap_or(0) > 0 {
                         prev_total = Some(0);
                         prev_unread.clear();
+                        prev_last_updates.clear();
                         initialized = false;
                         let _ = app.emit(
                             "wfm:dm-updated",
@@ -371,6 +373,14 @@ pub fn spawn_wfm_dm_poller(app: AppHandle) {
                 let mut incoming_sender: Option<String> = None;
                 let mut incoming_preview: Option<String> = None;
 
+                let mut chats_changed = prev_last_updates.len() != chats.len();
+                for chat in &chats {
+                    if prev_last_updates.get(&chat.id) != Some(&chat.last_update) {
+                        chats_changed = true;
+                        break;
+                    }
+                }
+
                 if initialized {
                     for chat in &chats {
                         let old = prev_unread.get(&chat.id).copied().unwrap_or(0);
@@ -382,7 +392,8 @@ pub fn spawn_wfm_dm_poller(app: AppHandle) {
                             );
                             let preview = chat
                                 .messages
-                                .last()
+                                .iter()
+                                .max_by(|a, b| a.send_date.cmp(&b.send_date))
                                 .map(|m| strip_wfm_html(&m.message))
                                 .filter(|s| !s.trim().is_empty())
                                 .unwrap_or_else(|| {
@@ -399,8 +410,10 @@ pub fn spawn_wfm_dm_poller(app: AppHandle) {
                 }
 
                 prev_unread.clear();
+                prev_last_updates.clear();
                 for chat in &chats {
                     prev_unread.insert(chat.id.clone(), chat.unread_count);
+                    prev_last_updates.insert(chat.id.clone(), chat.last_update.clone());
                 }
 
                 if let (Some(ref sender), Some(ref preview)) = (&incoming_sender, &incoming_preview) {
@@ -418,7 +431,11 @@ pub fn spawn_wfm_dm_poller(app: AppHandle) {
                     }
                 }
 
-                if !initialized || incoming_sender.is_some() || prev_total != Some(total_unread) {
+                if !initialized
+                    || chats_changed
+                    || incoming_sender.is_some()
+                    || prev_total != Some(total_unread)
+                {
                     prev_total = Some(total_unread);
                     initialized = true;
                     let _ = app.emit(

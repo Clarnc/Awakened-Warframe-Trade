@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import {
   deleteNonFavoriteWfmChats,
@@ -19,6 +19,7 @@ import type {
   WfmDmUpdatePayload,
 } from "../types/models";
 import { DashboardTab, playWhisperChime } from "../utils/dashboardHelpers";
+import { sortChatMessagesAscending } from "../utils/messagesHelpers";
 
 interface UseMessagesControllerArgs {
   inTauri: boolean;
@@ -41,6 +42,8 @@ export function useMessagesController({
   const [wfmChats, setWfmChats] = useState<WfmChat[]>([]);
   const [wfmUnreadCount, setWfmUnreadCount] = useState(0);
   const [selectedChatId, setSelectedChatId] = useState<string | null>(null);
+  const selectedChatIdRef = useRef<string | null>(null);
+  selectedChatIdRef.current = selectedChatId;
   const [chatMessages, setChatMessages] = useState<WfmChatMessage[]>([]);
   const [loadingChats, setLoadingChats] = useState(false);
   const [loadingMessages, setLoadingMessages] = useState(false);
@@ -60,10 +63,17 @@ export function useMessagesController({
     if (!inTauri || !authUser) return;
     onError(null);
     setLoadingChats(true);
+    const activeChatId = selectedChatIdRef.current;
     try {
-      const chats = await getWfmChats();
+      const [chats, activeMsgs] = await Promise.all([
+        getWfmChats(),
+        activeChatId ? getWfmChatMessages(activeChatId).catch(() => null) : Promise.resolve(null),
+      ]);
       setWfmChats(chats);
       setWfmUnreadCount(chats.reduce((acc, ch) => acc + (ch.unreadCount || 0), 0));
+      if (activeChatId && activeMsgs !== null && selectedChatIdRef.current === activeChatId) {
+        setChatMessages(sortChatMessagesAscending(activeMsgs));
+      }
       getDmHistory(150).then(setDmHistory).catch(() => {});
     } catch (e) {
       onError(String(e));
@@ -78,7 +88,9 @@ export function useMessagesController({
     setLoadingMessages(true);
     try {
       const msgs = await getWfmChatMessages(chat.id);
-      setChatMessages(msgs);
+      if (selectedChatIdRef.current === chat.id) {
+        setChatMessages(sortChatMessagesAscending(msgs));
+      }
       setWfmChats((prev) => {
         const next = prev.map((c) => (c.id === chat.id ? { ...c, unreadCount: 0 } : c));
         setWfmUnreadCount(next.reduce((acc, ch) => acc + (ch.unreadCount || 0), 0));
@@ -93,26 +105,39 @@ export function useMessagesController({
 
   const handleSendChatMessage = async (e: FormEvent) => {
     e.preventDefault();
-    if (!selectedChatId || !chatInput.trim() || !authUser) return;
+    const targetChatId = selectedChatId;
+    if (!targetChatId || !chatInput.trim() || !authUser) return;
     const text = chatInput.trim();
     onError(null);
     setSendingMessage(true);
     try {
-      await sendWfmChatMessage(selectedChatId, text);
+      await sendWfmChatMessage(targetChatId, text);
       setChatInput("");
-      setChatMessages((prev) => [
-        ...prev,
-        {
-          id: `local-${Date.now()}`,
-          chatId: selectedChatId,
-          messageFrom: authUser.id,
-          message: text,
-          sendDate: new Date().toISOString(),
-        },
-      ]);
+      const nowIso = new Date().toISOString();
+      setChatMessages((prev) =>
+        sortChatMessagesAscending([
+          ...prev,
+          {
+            id: `local-${Date.now()}`,
+            chatId: targetChatId,
+            messageFrom: authUser.id,
+            message: text,
+            sendDate: nowIso,
+          },
+        ]),
+      );
+      setWfmChats((prev) =>
+        prev.map((c) => (c.id === targetChatId ? { ...c, lastUpdate: nowIso } : c)),
+      );
       setTimeout(() => {
-        if (selectedChatId) {
-          getWfmChatMessages(selectedChatId).then(setChatMessages).catch(() => {});
+        if (selectedChatIdRef.current === targetChatId) {
+          getWfmChatMessages(targetChatId)
+            .then((msgs) => {
+              if (selectedChatIdRef.current === targetChatId) {
+                setChatMessages(sortChatMessagesAscending(msgs));
+              }
+            })
+            .catch(() => {});
         }
       }, 600);
     } catch (err) {
@@ -256,6 +281,16 @@ export function useMessagesController({
       setWfmChats(p.chats);
       setWfmUnreadCount(p.totalUnread);
       if (p.incomingSender) playWhisperChime();
+      const activeId = selectedChatIdRef.current;
+      if (activeId && p.chats.some((c) => c.id === activeId)) {
+        getWfmChatMessages(activeId)
+          .then((msgs) => {
+            if (selectedChatIdRef.current === activeId) {
+              setChatMessages(sortChatMessagesAscending(msgs));
+            }
+          })
+          .catch(() => {});
+      }
     });
     const unlistenOpenWfmDm = listen<{
       username: string;
@@ -285,7 +320,7 @@ export function useMessagesController({
     if (!inTauri || !authUser || tab !== "messages") return;
     getDmFavorites().then(setDmFavorites).catch(() => {});
     getDmHistory(150).then(setDmHistory).catch(() => {});
-    if (wfmChats.length === 0) loadWfmChats();
+    loadWfmChats();
   }, [inTauri, authUser, tab]);
 
   useEffect(() => {

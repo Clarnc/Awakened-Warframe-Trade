@@ -1,10 +1,11 @@
-import { FormEvent, useMemo } from "react";
+import { FormEvent, useEffect, useMemo, useRef } from "react";
 import { History, MessageSquare, RefreshCw, Send, Star, Trash2 } from "lucide-react";
 import { AuthUser, DmHistoryEntry, WfmChat, WfmChatMessage } from "../../types/models";
 import { formatExactDate, formatRelativeTime, stripHtmlToText } from "../../utils/dashboardHelpers";
 import {
   countNonFavoriteChats,
   resolveChatPartner,
+  sortChatMessagesAscending,
   sortChatsByFavoriteAndDate,
 } from "../../utils/messagesHelpers";
 import { StatusPill } from "../common/StatusPill";
@@ -81,6 +82,12 @@ export function MessagesTab({
     () => countNonFavoriteChats(chats, favSet, authUser),
     [chats, favSet, authUser],
   );
+  const orderedMessages = useMemo(() => sortChatMessagesAscending(messages), [messages]);
+  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "auto", block: "end" });
+  }, [orderedMessages.length, selectedChatId]);
 
   return (
     <>
@@ -325,54 +332,57 @@ export function MessagesTab({
                 >
                   {loadingMessages ? (
                     <p className="muted">Loading messages...</p>
-                  ) : messages.length === 0 ? (
+                  ) : orderedMessages.length === 0 ? (
                     <p className="muted">No messages in this conversation.</p>
                   ) : (
-                    messages.map((msg) => {
-                      const isMine =
-                        msg.messageFrom === authUser.id ||
-                        msg.messageFrom.toLowerCase() === authUser.ingameName.toLowerCase();
-                      return (
-                        <div
-                          key={msg.id}
-                          style={{
-                            alignSelf: isMine ? "flex-end" : "flex-start",
-                            maxWidth: "78%",
-                            padding: "8px 11px",
-                            borderRadius: 10,
-                            background: isMine
-                              ? "rgba(217, 181, 102, 0.16)"
-                              : "var(--bg-elevated)",
-                            border: isMine
-                              ? "1px solid rgba(217, 181, 102, 0.4)"
-                              : "1px solid var(--border)",
-                          }}
-                        >
+                    <>
+                      {orderedMessages.map((msg) => {
+                        const isMine =
+                          msg.messageFrom === authUser.id ||
+                          msg.messageFrom.toLowerCase() === authUser.ingameName.toLowerCase();
+                        return (
                           <div
+                            key={msg.id}
                             style={{
-                              fontSize: 13,
-                              whiteSpace: "pre-wrap",
-                              wordBreak: "break-word",
+                              alignSelf: isMine ? "flex-end" : "flex-start",
+                              maxWidth: "78%",
+                              padding: "8px 11px",
+                              borderRadius: 10,
+                              background: isMine
+                                ? "rgba(217, 181, 102, 0.16)"
+                                : "var(--bg-elevated)",
+                              border: isMine
+                                ? "1px solid rgba(217, 181, 102, 0.4)"
+                                : "1px solid var(--border)",
                             }}
                           >
-                            {stripHtmlToText(msg.message)}
-                          </div>
-                          {msg.sendDate && (
                             <div
-                              className="muted"
                               style={{
-                                fontSize: 10,
-                                marginTop: 4,
-                                textAlign: isMine ? "right" : "left",
+                                fontSize: 13,
+                                whiteSpace: "pre-wrap",
+                                wordBreak: "break-word",
                               }}
-                              title={formatExactDate(msg.sendDate)}
                             >
-                              {formatRelativeTime(msg.sendDate)}
+                              {stripHtmlToText(msg.message)}
                             </div>
-                          )}
-                        </div>
-                      );
-                    })
+                            {msg.sendDate && (
+                              <div
+                                className="muted"
+                                style={{
+                                  fontSize: 10,
+                                  marginTop: 4,
+                                  textAlign: isMine ? "right" : "left",
+                                }}
+                                title={formatExactDate(msg.sendDate)}
+                              >
+                                {formatRelativeTime(msg.sendDate)}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                      <div ref={messagesEndRef} />
+                    </>
                   )}
                 </div>
 

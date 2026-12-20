@@ -1,4 +1,16 @@
-import type { AuthUser, WfmChat } from "../types/models";
+import type { AuthUser, WfmChat, WfmChatMessage } from "../types/models";
+
+export function sortChatMessagesAscending(messages: WfmChatMessage[]): WfmChatMessage[] {
+  return [...messages].sort((a, b) => {
+    const aMs = a.sendDate ? Date.parse(a.sendDate) : Number.NaN;
+    const bMs = b.sendDate ? Date.parse(b.sendDate) : Number.NaN;
+    const aValid = !Number.isNaN(aMs);
+    const bValid = !Number.isNaN(bMs);
+    if (aValid && bValid && aMs !== bMs) return aMs - bMs;
+    if (aValid !== bValid) return aValid ? -1 : 1;
+    return (a.sendDate ?? "").localeCompare(b.sendDate ?? "");
+  });
+}
 
 export function resolveChatPartner(chat: WfmChat, authUser: AuthUser | null) {
   const other = chat.chatWith.find(

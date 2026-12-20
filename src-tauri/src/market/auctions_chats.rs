@@ -413,7 +413,25 @@ impl MarketClient {
                 body,
             });
         }
-        let parsed: V1ChatMessagesResponse = resp.json().await?;
+        let mut parsed: V1ChatMessagesResponse = resp.json().await?;
+        parsed.payload.messages.sort_by(|a, b| {
+            let a_ts = a
+                .send_date
+                .as_deref()
+                .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
+                .map(|dt| dt.timestamp_millis());
+            let b_ts = b
+                .send_date
+                .as_deref()
+                .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
+                .map(|dt| dt.timestamp_millis());
+            match (a_ts, b_ts) {
+                (Some(x), Some(y)) => x.cmp(&y),
+                (Some(_), None) => std::cmp::Ordering::Less,
+                (None, Some(_)) => std::cmp::Ordering::Greater,
+                (None, None) => a.send_date.cmp(&b.send_date),
+            }
+        });
         Ok(parsed.payload.messages)
     }
 
