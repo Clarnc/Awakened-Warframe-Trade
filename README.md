@@ -36,4 +36,4 @@ Adaptive Warframe.market status (Online in Game in hubs, Offline in missions), M
 
 ### Themes & Settings
 
-![Themes & Settings](https://i.imgur.com/hARhLUk.png)
+![Themes & Settings](https://i.imgur.com/84xvccG.png)
