@@ -1209,3 +1209,97 @@ fn wfm_catalog_overrides_stale_wfcd_untradable_flag_for_peculiar_and_parazon_mod
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn relic_ocr_fuzzy_prefix_never_confuses_paris_with_wisp() {
+    let dir = std::env::temp_dir().join(format!(
+        "awt_relic_prefix_test_{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("mkdir");
+    let cache = ItemCache::open(&dir.join("test.sqlite")).expect("open cache");
+
+    let names = [
+        ("paris_prime_blueprint", "Paris Prime Blueprint", Some(15)),
+        ("wisp_prime_blueprint", "Wisp Prime Blueprint", Some(100)),
+        ("zylok_prime_receiver", "Zylok Prime Receiver", Some(45)),
+        ("ash_prime_blueprint", "Ash Prime Blueprint", Some(45)),
+        ("volt_prime_blueprint", "Volt Prime Blueprint", Some(45)),
+    ];
+    let items: Vec<MarketItem> = names
+        .iter()
+        .map(|&(slug, name, ducats)| {
+            let mut i18n = HashMap::new();
+            i18n.insert(
+                "en".to_string(),
+                ItemI18n {
+                    name: name.to_string(),
+                    thumb: None,
+                    icon: None,
+                    description: None,
+                },
+            );
+            MarketItem {
+                id: slug.to_string(),
+                slug: slug.to_string(),
+                game_ref: None,
+                tags: vec!["prime".to_string(), "blueprint".to_string()],
+                max_rank: None,
+                ducats,
+                vaulted: Some(false),
+                trading_tax: Some(2000),
+                i18n,
+            }
+        })
+        .collect();
+    cache.upsert_items(&items, "en").expect("upsert");
+
+    for ocr_variant in [
+        "Paris Prime Blueprint",
+        "Pans Prime Blueprint",
+        "aris Prime Blueprint",
+        "Pars Prime Blueprint",
+        "Pans Prirne Blueprint",
+    ] {
+        let lines = vec![platform::OcrLine {
+            text: ocr_variant.into(),
+            distance_px: 0.0,
+            min_x: 700.0,
+            max_x: 860.0,
+            min_y: 420.0,
+            max_y: 440.0,
+            center_x: 780.0,
+            center_y: 430.0,
+        }];
+        let matched = cache
+            .match_relic_reward_ocr_lines(&lines, 1000.0, None)
+            .expect("match");
+        assert_eq!(
+            matched.first().map(|m| m.name.as_str()),
+            Some("Paris Prime Blueprint"),
+            "OCR variant '{ocr_variant}' should match Paris Prime Blueprint, got {matched:?}"
+        );
+    }
+
+    // Garbled prefix must NOT hallucinate Wisp Prime Blueprint just because `" prime blueprint"` matches
+    let garbled = vec![platform::OcrLine {
+        text: "wrs Prime Blueprint".into(),
+        distance_px: 0.0,
+        min_x: 700.0,
+        max_x: 860.0,
+        min_y: 420.0,
+        max_y: 440.0,
+        center_x: 780.0,
+        center_y: 430.0,
+    }];
+    let matched_garbled = cache
+        .match_relic_reward_ocr_lines(&garbled, 1000.0, None)
+        .expect("match");
+    assert!(
+        matched_garbled.is_empty(),
+        "Garbled prefix should not hallucinate Wisp Prime Blueprint, got {matched_garbled:?}"
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

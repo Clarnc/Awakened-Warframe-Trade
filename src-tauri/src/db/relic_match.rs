@@ -1,9 +1,79 @@
-﻿use strsim::jaro_winkler;
+﻿use strsim::{jaro_winkler, normalized_levenshtein};
 
 use crate::platform::OcrLine;
 
 use super::cache::{clean_ocr_text, contains_word_boundary, ItemCache};
 use super::models::{CacheError, RelicRewardMatch};
+
+/// Splits a Prime item name around the word `"prime"` (or close OCR typo like `"prirne"` / `"prlme"`),
+/// returning `(base_prefix, part_suffix)`. Separating the base name from `"prime blueprint"` prevents
+/// the 16-char shared suffix from swamping Jaro-Winkler and confusing e.g. `Paris` with `Wisp`.
+fn split_prime_parts(lower: &str) -> Option<(String, String)> {
+    let words: Vec<&str> = lower.split_whitespace().collect();
+    let prime_idx = words.iter().position(|&w| {
+        w == "prime" || (w.len() >= 4 && w.len() <= 6 && normalized_levenshtein(w, "prime") >= 0.75)
+    })?;
+    if prime_idx == 0 {
+        return None;
+    }
+    let prefix = words[..prime_idx].join(" ");
+    let suffix = words[prime_idx + 1..].join(" ");
+    Some((prefix, suffix))
+}
+
+fn score_prime_fuzzy_match(
+    cand_lower: &str,
+    cand_pre: &str,
+    cand_suf: &str,
+    item_lower: &str,
+    item_pre: &str,
+    item_suf: &str,
+) -> Option<f64> {
+    let pre_jw = jaro_winkler(cand_pre, item_pre);
+    let pre_lev = normalized_levenshtein(cand_pre, item_pre);
+    let pre_max_len = cand_pre.len().max(item_pre.len());
+    let (min_pre_lev, min_pre_jw) = if pre_max_len <= 5 {
+        (0.60, 0.78)
+    } else {
+        (0.68, 0.80)
+    };
+    if pre_lev < min_pre_lev || pre_jw < min_pre_jw {
+        return None;
+    }
+
+    let suf_sim = if cand_suf.is_empty() && item_suf.is_empty() {
+        1.0
+    } else if cand_suf.is_empty() || item_suf.is_empty() {
+        return None;
+    } else {
+        let mut best_suf = (jaro_winkler(cand_suf, item_suf) + normalized_levenshtein(cand_suf, item_suf)) * 0.5;
+        let mut best_jw = jaro_winkler(cand_suf, item_suf);
+        let mut best_lev = normalized_levenshtein(cand_suf, item_suf);
+        if let Some(stripped) = item_suf.strip_suffix(" blueprint") {
+            let s_jw = jaro_winkler(cand_suf, stripped);
+            let s_lev = normalized_levenshtein(cand_suf, stripped);
+            let s_avg = (s_jw + s_lev) * 0.5 * 0.97;
+            if s_avg > best_suf {
+                best_suf = s_avg;
+                best_jw = s_jw;
+                best_lev = s_lev;
+            }
+        }
+        if best_jw < 0.78 || best_lev < 0.65 {
+            return None;
+        }
+        best_suf
+    };
+
+    let pre_sim = (pre_jw + pre_lev) * 0.5;
+    let full_jw = jaro_winkler(cand_lower, item_lower);
+    let combined = 0.55 * pre_sim + 0.30 * suf_sim + 0.15 * full_jw;
+    if combined >= 0.80 {
+        Some(combined)
+    } else {
+        None
+    }
+}
 
 /// Rejects Primed Mods (e.g. `Primed Polar Magazine`), Prime Sets, relics, and cosmetics.
 fn is_valid_relic_reward_item(
@@ -295,10 +365,15 @@ impl ItemCache {
                 continue;
             }
 
-            // 2. Fuzzy Jaro-Winkler match for minor OCR character typos (e.g. `Lirnb` -> `Limb`,
-            //    `Vadarva` -> `Vadarya`, `Corufeii` -> `Corufell`, `Lavos Prirne Chassis`)
-            let has_relic_keyword =
-                cand.lower.contains("prime") || cand.lower.contains("forma") || cand.lower.contains("blueprint");
+            // 2. Fuzzy match for minor OCR character typos (e.g. `Lirnb` -> `Limb`,
+            //    `Vadarva` -> `Vadarya`, `Corufeii` -> `Corufell`, `Lavos Prirne Chassis`).
+            //    For Prime items, compare base prefix & part suffix independently so shared
+            //    `" prime blueprint"` text never lets `Paris` fuzzy-match `Wisp`.
+            let cand_prime = split_prime_parts(&cand.lower);
+            let has_relic_keyword = cand_prime.is_some()
+                || cand.lower.contains("prime")
+                || cand.lower.contains("forma")
+                || cand.lower.contains("blueprint");
             // Single-word squad usernames (e.g. `palorand375`, `cuteEness`) without any relic
             // keyword must never fuzzy-match multi-word Prime part names.
             if !has_relic_keyword && !cand.lower.contains(' ') {
@@ -308,17 +383,32 @@ impl ItemCache {
             let min_jw = if has_relic_keyword { 0.84 } else { 0.90 };
             for item in &catalog {
                 let mut score = 0.0;
-                if cand.lower.len().abs_diff(item.name_lower.len()) <= 6 {
-                    let jw = jaro_winkler(&cand.lower, &item.name_lower);
-                    if jw >= min_jw {
-                        score = jw;
+                if let (Some((ref c_pre, ref c_suf)), Some((ref i_pre, ref i_suf))) =
+                    (&cand_prime, split_prime_parts(&item.name_lower))
+                {
+                    if let Some(s) = score_prime_fuzzy_match(
+                        &cand.lower,
+                        c_pre,
+                        c_suf,
+                        &item.name_lower,
+                        i_pre,
+                        i_suf,
+                    ) {
+                        score = s;
                     }
-                }
-                if let Some(ref no_bp) = item.no_bp_lower {
-                    if cand.lower.len().abs_diff(no_bp.len()) <= 5 {
-                        let jw = jaro_winkler(&cand.lower, no_bp) * 0.97;
-                        if jw >= min_jw && jw > score {
+                } else if cand_prime.is_none() {
+                    if cand.lower.len().abs_diff(item.name_lower.len()) <= 6 {
+                        let jw = jaro_winkler(&cand.lower, &item.name_lower);
+                        if jw >= min_jw {
                             score = jw;
+                        }
+                    }
+                    if let Some(ref no_bp) = item.no_bp_lower {
+                        if cand.lower.len().abs_diff(no_bp.len()) <= 5 {
+                            let jw = jaro_winkler(&cand.lower, no_bp) * 0.97;
+                            if jw >= min_jw && jw > score {
+                                score = jw;
+                            }
                         }
                     }
                 }
